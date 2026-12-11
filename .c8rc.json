@@ -1,0 +1,10 @@
+{
+  "all":true,
+  "src":["src"],
+  "include":["src/**/*.ts","src/**/*.tsx","dist/app.js"],
+  "exclude-after-remap":true,
+  "reporter":["text","json-summary"],
+  "temp-directory":"coverage/tmp",
+  "check-coverage":true,
+  "lines":80
+}

@@ -9,7 +9,7 @@
     "test:unit": "tsx --test tests/unit/*.test.ts",
     "test:integration": "tsx --test tests/integration/*.test.ts",
     "test:e2e": "playwright test",
-    "test:all": "pnpm build && c8 --clean --all --include 'src/**/*.ts' --include 'src/**/*.tsx' --reporter=json-summary --reporter=text --check-coverage --lines 80 tsx --test tests/unit/*.test.ts tests/integration/*.test.ts && pnpm test:e2e"
+    "test:all": "pnpm build && node -e \"require('fs').rmSync('coverage',{recursive:true,force:true})\" && NODE_V8_COVERAGE=coverage/tmp tsx --test tests/unit/*.test.ts tests/integration/*.test.ts && pnpm test:e2e && c8 report"
   },
   "dependencies": {
     "react": "^19.3.1",
