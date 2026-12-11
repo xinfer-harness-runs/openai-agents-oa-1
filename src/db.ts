@@ -1,9 +1,23 @@
-import pg from 'pg'
+import pg, {type PoolClient} from 'pg'
+import {accountsSchema} from './accounts.ts'
 import { MemoryStore, Table } from './table.ts'
 
 export class Database extends MemoryStore {
   readonly pool = new pg.Pool({ connectionString:process.env.DATABASE_URL, max:10 })
+  async transaction<T>(action:(client:PoolClient)=>Promise<T>) {
+    const c=await this.pool.connect()
+    try {
+      await c.query('BEGIN')
+      const result=await action(c)
+      await c.query('COMMIT')
+      return result
+    } catch(error) {
+      await c.query('ROLLBACK')
+      throw error
+    } finally {c.release()}
+  }
   async open() {
+    await this.pool.query(accountsSchema)
     await this.pool.query('CREATE TABLE IF NOT EXISTS games(id text PRIMARY KEY, state jsonb NOT NULL)')
     const {rows} = await this.pool.query('SELECT state FROM games')
     for (const {state} of rows) {

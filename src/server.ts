@@ -1,3 +1,5 @@
+import { Database } from './db.ts'
+import {accountRoute,identity,emailEnabled,emails,siteKey,HttpError} from './accounts.ts'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { WebSocketServer } from 'ws'
@@ -12,6 +14,7 @@ export function createApp(
   testMode = process.env.TEST_MODE === '1',
   store: Store = new MemoryStore(),
 ) {
+  const db = store instanceof Database ? store : null
   let draining = false
   const server = createServer(async (req, res) => {
     function json(code: number, body: unknown = {}) {
@@ -23,6 +26,13 @@ export function createApp(
       if (draining) return json(503,{ok:false})
       if (path.startsWith('/test/') && !testMode) return json(404)
       if (req.method === 'GET') {
+        if(path==='/api/config') return json(200,{email:emailEnabled(),siteKey:siteKey()})
+        if(path==='/test/emails' && process.env.EMAIL_PROVIDER==='test') return json(200,emails(new URL(req.url!,'http://localhost').searchParams.get('to')??''))
+        if(db && path.startsWith('/api/users/')) {
+          await identity(db,req.headers.authorization)
+          const {rows}=await db.pool.query('SELECT id AS "userId",name AS "displayName",rating FROM accounts WHERE id=$1',[path.split('/').pop()])
+          return json(rows.length?200:404,rows[0])
+        }
         if (path === '/health') return json(200, { ok: true })
         const file =
           path === '/app.js'
@@ -51,11 +61,16 @@ export function createApp(
         if (text.length > 16384) return json(413)
       }
       const body = JSON.parse(text || '{}')
+      if(db && ['/api/signup','/api/signin','/api/signup/confirm','/api/password/forgot','/api/password/reset'].includes(path)){
+        const result=await accountRoute(db,path,body)
+        return json(result.status,result.data)
+      }
       if (path === '/api/practice') {
+        const user=db ? await identity(db,req.headers.authorization) : null
         const table = new Table(
           { seats: ['open', 'bot', 'bot', 'bot'] },
           false,
-          String(body.displayName ?? '')
+          String(user?.name ?? body.displayName ?? '')
             .trim()
             .slice(0, 48),
         )
@@ -85,8 +100,8 @@ export function createApp(
         await table.start()
       }
       json(200)
-    } catch {
-      json(400)
+    } catch (error) {
+      json(error instanceof HttpError ? error.status : error instanceof SyntaxError ? 400 : 500)
     }
   })
   const sockets = new WebSocketServer({
