@@ -1,3 +1,6 @@
+import WebSocket from 'ws'
+import { once } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -134,5 +137,39 @@ test('private tables retain the creator’s voice choice after restart', async (
     await app.start()
     const lobby = await (await app.call('/api/tables/' + tableId, undefined, host.token)).json()
     assert.equal(lobby.roomVoice, setting ?? true)
+  }
+})
+
+test('voice relay admits only room members and delivers binary audio to other seats', async (t) => {
+  const app = await runtime(t)
+  const host = await register(app, 'Host'), guest = await register(app, 'Guest')
+  const create = async (roomVoice: boolean) =>
+    (await app.call('/api/tables', { private: true, roomVoice }, host.token)).json()
+  const room = await create(true), other = await create(true), quiet = await create(false)
+  const path = '/api/tables/' + room.tableId
+  await app.call(path + '/invite', { email: guest.email }, host.token)
+  const joined = await (await app.call(path + '/join', {}, guest.token)).json()
+  const connect = async (id: string, token: string) => {
+    const ws = new WebSocket(app.base.replace('http', 'ws') + '/voice/' + id + '?token=' + token)
+    await once(ws, 'open')
+    return ws
+  }
+  await assert.rejects(connect(room.tableId, other.seatToken))
+  await assert.rejects(connect(quiet.tableId, quiet.seatToken))
+  const sockets = await Promise.all([connect(room.tableId, room.seatToken),
+    connect(room.tableId, joined.seatToken), connect(other.tableId, other.seatToken)])
+  try {
+    const [a, b, outsider] = sockets
+    let stray = 0
+    for (const ws of [a, outsider]) ws.on('message', () => stray++)
+    const receive = once(b, 'message', { signal: AbortSignal.timeout(2000) })
+    a.send(Buffer.from([51, 52]))
+    const [data, binary] = await receive
+    assert.equal(binary, true)
+    assert.deepEqual([...data], [0, 51, 52])
+    await delay(40)
+    assert.equal(stray, 0)
+  } finally {
+    sockets.forEach((ws) => ws.terminate())
   }
 })

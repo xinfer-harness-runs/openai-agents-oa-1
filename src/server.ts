@@ -1,3 +1,4 @@
+import { VoiceRelay } from './voice.ts'
 import { heartbeat, sendSeat } from './connections.ts'
 import { lobbyRoute } from './lobby.ts'
 import { Database } from './db.ts'
@@ -180,9 +181,19 @@ export function createApp(
     }
   })
   const sockets = new WebSocketServer({
-    server,
-    path: '/ws',
+    noServer: true,
     maxPayload: 16384,
+  })
+  const voice = new VoiceRelay()
+  server.on('upgrade', (req, socket, head) => {
+    socket.on('error', () => socket.destroy())
+    const url = new URL(req.url!, 'http://localhost')
+    const room = url.pathname.match(/^\/voice\/([^/]+)$/)
+    if (room && !draining)
+      void voice.upgrade(db, room[1], url.searchParams.get('token'), req, socket, head)
+    else if (url.pathname === '/ws')
+      sockets.handleUpgrade(req, socket, head, (ws) => sockets.emit('connection', ws, req))
+    else socket.destroy()
   })
   sockets.on('connection', (ws, req) => {
     const token = new URL(req.url!, 'http://localhost').searchParams.get(
@@ -216,6 +227,7 @@ export function createApp(
       draining = true
       for (const ws of sockets.clients) ws.terminate()
       sockets.close()
+      voice.close()
       await store.close()
       server.close()
       server.closeAllConnections()
