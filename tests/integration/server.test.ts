@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import WebSocket from 'ws'
 import {createApp} from '../../src/server.ts'
+import {MemoryStore,type Snapshot} from '../../src/table.ts'
 import {deck} from '../../src/rules/cards.ts'
 async function server(t:any,testMode=true){
- const app=createApp(testMode);app.server.listen(0,'127.0.0.1');await once(app.server,'listening')
+ const store=new MemoryStore();const app=createApp(testMode,store);app.server.listen(0,'127.0.0.1');await once(app.server,'listening')
  t.after(()=>app.close())
  const base='http://127.0.0.1:'+app.server.address().port
  const post=(path:string,body={})=>fetch(base+path,{method:'POST',body:JSON.stringify(body)})
@@ -17,7 +18,7 @@ async function server(t:any,testMode=true){
   const next=()=>messages.length?Promise.resolve(messages.shift()):new Promise<any>(resolve=>waiters.push(resolve))
   return {ws,next,send:(msg:any)=>ws.send(JSON.stringify(msg))}
  }
- return {base,post,create,connect}
+ return {base,post,create,connect,store}
 }
 test('two live tables, private snapshots, validation order and reconnect', {timeout:8000},async t=>{
  const {base,post,create,connect}=await server(t)
@@ -45,13 +46,26 @@ test('leader waits on expiry, follower automatically passes', {timeout:5000},asy
  assert.deepEqual((await p.next()).timeout,{seat:1,action:'pass'})
 })
 test('four bots play full match through successive requested deals', {timeout:30000},async t=>{
- const {post,create}=await server(t)
- const a=await create({seats:Array(4).fill('bot'),levels:['A','A'],botDelayMs:0})
+ const {post,create,store}=await server(t)
+ const a=await create({seats:Array(4).fill('bot'),botDelayMs:0})
  assert.deepEqual(a.seatTokens,[null,null,null,null])
- assert.equal((await post('/test/tables/'+a.tableId+'/deck',{deck:deck()})).status,200)
- assert.equal((await post('/test/tables/'+a.tableId+'/start')).status,200)
- await new Promise(r=>setTimeout(r,800))
- assert.equal((await post('/test/tables/'+a.tableId+'/start')).status,409)
+ const path='/test/tables/'+a.tableId,table=store.get(a.tableId)!
+ let winner:number|null=null
+ for(let n=0;n<64 && winner===null;n++){
+   const cards=deck(),offset=n%cards.length
+   assert.equal((await post(path+'/deck',{deck:[...cards.slice(offset),...cards.slice(0,offset)]})).status,200)
+   assert.equal((await post(path+'/start')).status,200)
+   let unsubscribe:()=>void=()=>{}
+   const end=await new Promise<Snapshot>(resolve=>{
+     unsubscribe=table.subscribe(0,s=>{if(s.phase==='handOver'||s.phase==='matchOver')resolve(s)})
+   })
+   unsubscribe()
+   assert.equal(new Set(end.finished).size,4)
+   winner=end.winner
+   if(winner!==null){assert.equal(end.handLevel,'A');assert.equal(end.phase,'matchOver')}
+ }
+ assert.notEqual(winner,null)
+ assert.equal((await post(path+'/start')).status,409)
 })
 test('public table starts with three bots and test paths require test mode',async t=>{
  const {base,post,connect}=await server(t,false)
