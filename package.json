@@ -12,6 +12,7 @@
     "test:all": "pnpm build && node -e \"require('fs').rmSync('coverage',{recursive:true,force:true})\" && NODE_V8_COVERAGE=coverage/tmp node --import tsx --import monocart-coverage-reports/register --test tests/unit/*.test.ts tests/integration/*.test.ts && pnpm test:e2e && node scripts/coverage.mjs"
   },
   "dependencies": {
+    "libopus-wasm": "0.5.1",
     "nodemailer": "^10.6.6",
     "pg": "^8.23.1",
     "react": "^19.3.1",

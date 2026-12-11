@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      libopus-wasm:
+        specifier: 0.5.1
+        version: 0.5.1
       nodemailer:
         specifier: ^10.6.6
         version: 10.6.6
@@ -299,6 +302,10 @@ packages:
   istanbul-reports@3.2.0:
     resolution: {integrity: sha512-HGYWWS/ehqTV3xN10i23tkPkpH46MLCIMFNCaaKNavAXTF1RkqxawEPtnjnGZ6XKSInBKkiOA5BKS+aZiY3AvA==}
     engines: {node: '>=8'}
+
+  libopus-wasm@0.5.1:
+    resolution: {integrity: sha512-DmyPyqLm5Ziv7jr7lP5rKwNOKqhcXXpCYpJ9IhQTjZqfyyzd4VM0A7iaaeMF7jRv+Ok0+cMnKwGxnpYbDBslBg==}
+    engines: {node: '>=22'}
 
   lz-utils@2.1.1:
     resolution: {integrity: sha512-d3Thjos0PSJQAoyMj6vipSSrtrRHS7DImqUNR8x9NW3+zQIftPIbMJAWhi5nPdg5Q9zHz6lxtN8kp/VdMlhi/Q==}
@@ -616,6 +623,8 @@ snapshots:
     dependencies:
       html-escaper: 2.0.2
       istanbul-lib-report: 3.0.1
+
+  libopus-wasm@0.5.1: {}
 
   lz-utils@2.1.1: {}
 
