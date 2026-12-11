@@ -12,7 +12,7 @@ export const test=base.extend<{collectCoverage:void}>({
    const result=scripts.filter(s=>s.url.endsWith('/app.js')).map(({functions,scriptId})=>({
      functions,scriptId,url:pathToFileURL(resolve('dist/app.js')).href
    }))
-   await mkdir('coverage/tmp',{recursive:true})
-   await writeFile('coverage/tmp/browser-'+randomUUID()+'.json',JSON.stringify({result}))
+   await mkdir('coverage/browser',{recursive:true})
+   await writeFile('coverage/browser/browser-'+randomUUID()+'.json',JSON.stringify({result}))
  },{auto:true}]
 })
