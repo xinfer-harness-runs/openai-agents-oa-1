@@ -12,6 +12,7 @@ export function createApp(
   testMode = process.env.TEST_MODE === '1',
   store: Store = new MemoryStore(),
 ) {
+  let draining = false
   const server = createServer(async (req, res) => {
     function json(code: number, body: unknown = {}) {
       res.writeHead(code, { 'content-type': 'application/json' })
@@ -19,6 +20,7 @@ export function createApp(
     }
     const path = new URL(req.url ?? '/', 'http://localhost').pathname
     try {
+      if (draining) return json(503,{ok:false})
       if (path.startsWith('/test/') && !testMode) return json(404)
       if (req.method === 'GET') {
         if (path === '/health') return json(200, { ok: true })
@@ -57,14 +59,14 @@ export function createApp(
             .trim()
             .slice(0, 48),
         )
-        store.add(table)
-        table.start()
+        await store.add(table)
+        await table.start()
         return json(201, { tableId: table.id, seatToken: table.tokens[0] })
       }
       if (path === '/test/tables') {
         if (!validOptions(body)) return json(400)
         const table = new Table(body, true)
-        store.add(table)
+        await store.add(table)
         return json(201, {
           tableId: table.id,
           matchId: table.matchId,
@@ -76,11 +78,11 @@ export function createApp(
       if (!route || !table) return json(404)
       if (route[2] === 'deck') {
         if (!validDeck(body.deck)) return json(400)
-        table.nextDeck = body.deck
+        await table.run(async () => { table.nextDeck = body.deck; await table.save() })
       } else {
         if (!['waiting', 'handOver'].includes(table.game.phase))
           return json(409)
-        table.start()
+        await table.start()
       }
       json(200)
     } catch {
@@ -103,19 +105,21 @@ export function createApp(
     )
     ws.on('close', off)
     ws.on('error', off)
-    ws.on('message', (data) => {
-      const code = seat.table.receive(seat.seat, data.toString())
+    ws.on('message', async (data) => {
+      const code = await seat.table.receive(seat.seat, data.toString())
       if (code) ws.send(JSON.stringify({ type: 'error', code, message: code }))
     })
   })
   return {
     server,
-    close() {
-      store.close()
+    drain() { draining = true },
+    async close() {
+      draining = true
       for (const ws of sockets.clients) ws.terminate()
       sockets.close()
       server.closeAllConnections()
       server.close()
+      await store.close()
     },
   }
 }
