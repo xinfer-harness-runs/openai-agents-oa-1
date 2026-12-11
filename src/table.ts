@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { deck, hint, ranks, shuffled } from './rules/cards.ts'
+import {modelPlayer} from './model.ts'
+import { deck, hint, ranks, shuffled, strength } from './rules/cards.ts'
 import { Game, seats, tributeChoices, type Move } from './rules/game.ts'
 export type Options = {
   seats: ('open' | 'bot' | 'model' | {userId:string})[]
@@ -204,6 +205,11 @@ export class Table {
   private async expire(seat: number) {
     const s = this.snapshot(seat)
     if (s.phase === 'play' && !s.trick.top) {
+      if(this.options.seats[seat]==='model'){
+        const lowest=[...s.hand].sort((a,b)=>strength(a,s.handLevel!)-strength(b,s.handLevel!))[0]
+        await this.apply(seat,JSON.stringify({type:'play',cards:[lowest]}))
+        return
+      }
       this.timeout = { seat, action: 'wait' }
       await this.save()
       this.publish()
@@ -232,6 +238,18 @@ export class Table {
         deadline: Date.now() + ms,
         timer,
       })
+      if (this.options.seats[seat] === 'model') {
+        const request = modelPlayer(this.options.aiModel ?? process.env.AI_MODEL ?? '')
+        const act = async () => {
+          const state=this.snapshot(seat)
+          const remaining=Math.max(1,state.deadline!-Date.now())
+          const raw=await request(state,AbortSignal.timeout(remaining)).catch(()=>'')
+          await guarded(async ()=>{
+            if(Date.now()>=state.deadline! || await this.apply(seat,raw)) await this.expire(seat)
+          })
+        }
+        this.botTimers.set(seat,setTimeout(act,this.options.botDelayMs ?? 800))
+      }
       if (this.options.seats[seat] === 'bot') {
         this.botTimers.set(
           seat,
