@@ -1,3 +1,4 @@
+import {heartbeat,sendSeat} from './connections.ts'
 import {lobbyRoute} from './lobby.ts'
 import { Database } from './db.ts'
 import {accountRoute,identity,emailEnabled,emails,siteKey,HttpError} from './accounts.ts'
@@ -126,14 +127,17 @@ export function createApp(
     )
     const seat = token && store.seat(token)
     if (!seat) return ws.close(1008, 'Unknown seat')
-    const off = seat.table.subscribe(seat.seat, (state) =>
-      ws.send(JSON.stringify(state)),
-    )
-    ws.on('close', off)
-    ws.on('error', off)
+    if(draining)return ws.close(1012,'Restarting')
+    const stop=heartbeat(ws)
+    let off: (()=>void)|undefined
+    void seat.table.run(async ()=>{
+      if(ws.readyState===1)off=seat.table.subscribe(seat.seat,state=>sendSeat(ws,state))
+    })
+    ws.on('close',()=>{stop();off?.()})
+    ws.on('error',()=>ws.terminate())
     ws.on('message', async (data) => {
       const code = await seat.table.receive(seat.seat, data.toString())
-      if (code) ws.send(JSON.stringify({ type: 'error', code, message: code }))
+      if (code) sendSeat(ws,{ type: 'error', code, message: code })
     })
   })
   return {
