@@ -1,3 +1,5 @@
+import pg from 'pg'
+import {randomUUID} from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
@@ -6,6 +8,12 @@ import WebSocket from 'ws'
 import type { TestContext } from 'node:test'
 
 export async function runtime(t: TestContext, env: Record<string,string> = {}) {
+  const schema = 'test_'+randomUUID().replaceAll('-','')
+  const client=new pg.Client({connectionString:process.env.DATABASE_URL})
+  await client.connect()
+  await client.query('CREATE SCHEMA '+schema)
+  const url=new URL(process.env.DATABASE_URL!)
+  url.searchParams.set('options','-c search_path='+schema)
   const probe = createServer().listen(0, '127.0.0.1')
   await once(probe, 'listening')
   const port = (probe.address() as {port:number}).port
@@ -14,7 +22,7 @@ export async function runtime(t: TestContext, env: Record<string,string> = {}) {
   let child: ReturnType<typeof spawn>
   async function start() {
     child = spawn(process.execPath, ['--import','tsx','src/start.ts'], {
-      env: {...process.env, TEST_MODE:'1', AI_MODEL:'fake', PORT:String(port), ...env},
+      env: {...process.env, TEST_MODE:'1', AI_MODEL:'fake', DATABASE_URL:url.href, PORT:String(port), ...env},
       stdio: ['ignore','ignore','inherit']
     })
     for (let n=0;n<200;n++) {
@@ -30,7 +38,11 @@ export async function runtime(t: TestContext, env: Record<string,string> = {}) {
     child.kill(signal)
     await done
   }
-  t.after(stop.bind(null,'SIGTERM'))
+  t.after(async()=>{
+    await stop()
+    await client.query('DROP SCHEMA '+schema+' CASCADE')
+    await client.end()
+  })
   await start()
   const call = (path:string, body?:unknown, token?:string) => fetch(base+path, {
     method: body === undefined ? 'GET':'POST', headers: token ? {authorization:'Bearer '+token} : {},

@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { deck, hint, ranks, shuffled } from './rules/cards.ts'
 import { Game, seats, tributeChoices, type Move } from './rules/game.ts'
 export type Options = {
-  seats: ('open' | 'bot')[]
+  seats: ('open' | 'bot' | 'model' | {userId:string})[]
+  aiModel?: string
   levels?: string[]
   levelTeam?: number
   deck?: string[]
@@ -21,7 +22,7 @@ export function validOptions(o: Options) {
     o &&
     Array.isArray(o.seats) &&
     o.seats.length === 4 &&
-    o.seats.every((s) => s === 'open' || s === 'bot') &&
+    o.seats.every((s) => s === 'open' || s === 'bot' || s === 'model' || (s && typeof s==='object' && typeof s.userId==='string')) &&
     (!o.levels ||
       (Array.isArray(o.levels) &&
         o.levels.length === 2 &&
@@ -70,7 +71,7 @@ export function suggest(s: Snapshot): Move {
   return cards.length ? { type: 'play', cards } : { type: 'pass' }
 }
 export class Table {
-  id = randomUUID()
+  id: string = randomUUID()
   matchId = randomUUID()
   tokens: (string | null)[]
   readonly game: Game
@@ -91,7 +92,7 @@ export class Table {
     private manual: boolean,
     private displayName = '',
   ) {
-    this.tokens = options.seats.map((s) => (s === 'open' ? randomUUID() : null))
+    this.tokens = options.seats.map((s) => (s === 'open' || typeof s==='object' ? randomUUID() : null))
     this.game = new Game(options.levels, options.levelTeam)
     this.nextDeck = options.deck
   }

@@ -8,3 +8,4 @@ Decisions made while building, newest last. For each: the date, the decision, an
 
 - 2026-12-11. Keep one serialized command queue per active table. Checkpoint the complete rules state and credentials as JSONB before broadcasting each accepted change. This makes crash recovery independent of replay and allows unrelated tables to progress concurrently. Rebuild transient timers with a full turn on startup.
 - 2026-12-11. Normalize email addresses by trimming and lowercasing. Use asynchronous salted scrypt for passwords and store digests of random bearer tokens. Lock the account while consuming a code or issuing a session to keep reset, retry counts and revocation consistent.
+- 2026-12-11. Reserve a private seat and generate its token on join so refreshing or joining twice returns the same seat. Commit the lobby start and first deal together. Apply the four rating changes in the same transaction as the winning play, locking accounts in ID order.

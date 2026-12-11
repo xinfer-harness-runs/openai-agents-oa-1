@@ -1,3 +1,4 @@
+import {lobbyRoute} from './lobby.ts'
 import { Database } from './db.ts'
 import {accountRoute,identity,emailEnabled,emails,siteKey,HttpError} from './accounts.ts'
 import { createServer } from 'node:http'
@@ -32,6 +33,10 @@ export function createApp(
           await identity(db,req.headers.authorization)
           const {rows}=await db.pool.query('SELECT id AS "userId",name AS "displayName",rating FROM accounts WHERE id=$1',[path.split('/').pop()])
           return json(rows.length?200:404,rows[0])
+        }
+        if(db && path.startsWith('/api/')){
+          const result=await lobbyRoute(db,'GET',path,{},await identity(db,req.headers.authorization),'')
+          return json(result.status,result.data)
         }
         if (path === '/health') return json(200, { ok: true })
         const file =
@@ -68,7 +73,7 @@ export function createApp(
       if (path === '/api/practice') {
         const user=db ? await identity(db,req.headers.authorization) : null
         const table = new Table(
-          { seats: ['open', 'bot', 'bot', 'bot'] },
+          { seats: [user?{userId:user.id}:'open', 'bot', 'bot', 'bot'] },
           false,
           String(user?.name ?? body.displayName ?? '')
             .trim()
@@ -78,8 +83,14 @@ export function createApp(
         await table.start()
         return json(201, { tableId: table.id, seatToken: table.tokens[0] })
       }
+      if(db && path.startsWith('/api/')){
+        const result=await lobbyRoute(db,'POST',path,body,await identity(db,req.headers.authorization),'http://'+req.headers.host)
+        return json(result.status,result.data)
+      }
       if (path === '/test/tables') {
         if (!validOptions(body)) return json(400)
+        const ids=body.seats.filter((s:unknown)=>typeof s==='object').map((s:{userId:string})=>s.userId)
+        if(ids.length && (!db || (await db.pool.query('SELECT id FROM accounts WHERE id=ANY($1) AND confirmed',[ids])).rowCount!==ids.length))return json(400)
         const table = new Table(body, true)
         await store.add(table)
         return json(201, {
