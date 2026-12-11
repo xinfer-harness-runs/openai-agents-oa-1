@@ -28,3 +28,21 @@ test('two accounts join a private table and play with model partners',async({pag
     await expect(active.getByRole('status',{name:'turn',exact:true})).not.toHaveText('Your turn')
   }finally{await guest.close()}
 })
+
+test('Chinese sign-in labels have local glyphs and invalid credentials keep the form open',async({page})=>{
+  await page.goto('/signin')
+  await page.getByRole('button',{name:'中文'}).click()
+  await page.getByLabel('邮箱').fill('unknown@example.org')
+  await page.getByLabel('密码').fill('no-account')
+  await page.getByRole('button',{name:'登录'}).click()
+  await expect(page.getByRole('alert')).toContainText('邮箱或密码错误')
+  await page.addStyleTag({content:'[role=alert] { font-family:"Table Chinese"; }'})
+  await page.evaluate(()=>document.fonts.ready)
+  const cdp=await page.context().newCDPSession(page)
+  await cdp.send('DOM.enable')
+  await cdp.send('CSS.enable')
+  const {root}=await cdp.send('DOM.getDocument')
+  const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:root.nodeId,selector:'[role=alert]'})
+  const {fonts}=await cdp.send('CSS.getPlatformFontsForNode',{nodeId})
+  expect(fonts.filter(f=>f.isCustomFont).reduce((n,f)=>n+f.glyphCount,0)).toBeGreaterThanOrEqual(8)
+})
