@@ -26,5 +26,8 @@
     "monocart-coverage-reports": "^2.13.2",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
