@@ -122,3 +122,17 @@ test('a four-account match commits each Elo change with its final play', async (
     assert.equal(user.rating, change.after)
   }
 })
+
+test('private tables retain the creator’s voice choice after restart', async (t) => {
+  const app = await runtime(t)
+  const host = await register(app, 'Host')
+  for (const setting of [undefined, false]) {
+    const response = await app.call('/api/tables', { private: true, roomVoice: setting }, host.token)
+    assert.equal(response.status, 201)
+    const { tableId } = await response.json()
+    await app.stop()
+    await app.start()
+    const lobby = await (await app.call('/api/tables/' + tableId, undefined, host.token)).json()
+    assert.equal(lobby.roomVoice, setting ?? true)
+  }
+})

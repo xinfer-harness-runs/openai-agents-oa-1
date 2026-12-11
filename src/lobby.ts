@@ -6,6 +6,7 @@ import { Table, type Options } from './table.ts'
 
 export const lobbySchema = `
   CREATE TABLE IF NOT EXISTS lobbies(id text PRIMARY KEY, owner text REFERENCES accounts, seats jsonb NOT NULL, match text);
+  ALTER TABLE lobbies ADD COLUMN IF NOT EXISTS room_voice boolean NOT NULL DEFAULT false;
   CREATE TABLE IF NOT EXISTS invitations(lobby text REFERENCES lobbies, account text REFERENCES accounts,
     sent timestamptz DEFAULT now(), PRIMARY KEY(lobby,account));
   CREATE TABLE IF NOT EXISTS invitation_mail(sender text REFERENCES accounts,sent timestamptz DEFAULT now());
@@ -76,12 +77,12 @@ export async function lobbyRoute(
   origin: string,
 ) {
   if (path === '/api/tables' && method === 'POST') {
-    if (b.private !== true) fail(400)
+    if (b.private !== true || (b.roomVoice !== undefined && typeof b.roomVoice !== 'boolean')) fail(400)
     const tableId = randomUUID(),
       seat = player(user)
     await db.pool.query(
-      'INSERT INTO lobbies(id,owner,seats) VALUES($1,$2,$3)',
-      [tableId, user.id, JSON.stringify([seat, null, null, null])],
+      'INSERT INTO lobbies(id,owner,seats,room_voice) VALUES($1,$2,$3,$4)',
+      [tableId, user.id, JSON.stringify([seat, null, null, null]), b.roomVoice ?? true],
     )
     return { status: 201, data: { tableId, seat: 0, seatToken: seat.token } }
   }
@@ -148,6 +149,7 @@ export async function lobbyRoute(
       if (!action)
         return {
           owner: lobby.owner === user.id,
+          roomVoice: lobby.room_voice,
           seat: mine,
           seatToken: seats[mine]?.token,
           matchId: lobby.match,
@@ -218,6 +220,7 @@ export async function lobbyRoute(
       if (seats.includes(null)) fail(409)
       const table = new Table(
         {
+          roomVoice: lobby.room_voice,
           seats: seats.map((s) =>
             s!.userId ? { userId: s!.userId } : (s!.kind as 'model' | 'bot'),
           ),

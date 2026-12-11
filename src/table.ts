@@ -4,6 +4,7 @@ import { deck, hint, ranks, shuffled, strength } from './rules/cards.ts'
 import { Game, seats, tributeChoices, type Move } from './rules/game.ts'
 export type Options = {
   seats: ('open' | 'bot' | 'model' | { userId: string })[]
+  roomVoice?: boolean
   aiModel?: string
   levels?: string[]
   levelTeam?: number
@@ -165,6 +166,7 @@ export class Table {
     const g = this.game
     return {
       type: 'state' as const,
+      ...(this.options.roomVoice && !this.manual ? { roomVoice: true } : {}),
       tableId: this.id,
       matchId: this.matchId,
       seat,
