@@ -1,0 +1,60 @@
+import {createServer} from 'node:http'
+import {readFile} from 'node:fs/promises'
+import {WebSocketServer} from 'ws'
+import {MemoryStore,Table,validDeck,validOptions,type Store} from './table.ts'
+export function createApp(testMode=process.env.TEST_MODE==='1',store:Store=new MemoryStore()){
+  const server=createServer(async(req,res)=>{
+    function json(code:number,body:unknown={}) {
+      res.writeHead(code,{'content-type':'application/json'});res.end(JSON.stringify(body))
+    }
+    const path=new URL(req.url??'/','http://localhost').pathname
+    try {
+      if(path.startsWith('/test/') && !testMode)return json(404)
+      if(req.method==='GET'){
+        if(path==='/health')return json(200,{ok:true})
+        const file=path==='/app.js'?'app.js':path==='/app.css'?'app.css':/^\/(?:about|play\/[^/]+)?$/.test(path)?'index.html':null
+        if(!file)return json(404)
+        const data=await readFile('dist/'+file)
+        res.writeHead(200,{'content-type':file==='app.js'?'text/javascript':file==='app.css'?'text/css':'text/html; charset=utf-8'})
+        return res.end(data)
+      }
+      if(req.method!=='POST')return json(404)
+      let text=''
+      for await(const chunk of req){text+=chunk;if(text.length>16384)return json(413)}
+      const body=JSON.parse(text||'{}')
+      if(path==='/api/practice'){
+        const table=new Table({seats:['open','bot','bot','bot']},false,String(body.displayName??'').trim().slice(0,48))
+        store.add(table);table.start();return json(201,{tableId:table.id,seatToken:table.tokens[0]})
+      }
+      if(path==='/test/tables'){
+        if(!validOptions(body))return json(400)
+        const table=new Table(body,true);store.add(table)
+        return json(201,{tableId:table.id,matchId:table.matchId,seatTokens:table.tokens})
+      }
+      const route=path.match(/^\/test\/tables\/([^/]+)\/(start|deck)$/)
+      const table=route && store.get(route[1])
+      if(!route||!table)return json(404)
+      if(route[2]==='deck'){
+        if(!validDeck(body.deck))return json(400)
+        table.nextDeck=body.deck
+      } else {
+        if(!['waiting','handOver'].includes(table.game.phase))return json(409)
+        table.start()
+      }
+      json(200)
+    }catch{json(400)}
+  })
+  const sockets=new WebSocketServer({server,path:'/ws',maxPayload:16384})
+  sockets.on('connection',(ws,req)=>{
+    const token=new URL(req.url!,'http://localhost').searchParams.get('token')
+    const seat=token && store.seat(token)
+    if(!seat)return ws.close(1008,'Unknown seat')
+    const off=seat.table.subscribe(seat.seat,state=>ws.send(JSON.stringify(state)))
+    ws.on('close',off);ws.on('error',off)
+    ws.on('message',data=>{
+      const code=seat.table.receive(seat.seat,data.toString())
+      if(code)ws.send(JSON.stringify({type:'error',code,message:code}))
+    })
+  })
+  return {server,close(){store.close();for(const ws of sockets.clients)ws.terminate();sockets.close();server.closeAllConnections();server.close()}}
+}
