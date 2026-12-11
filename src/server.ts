@@ -146,9 +146,9 @@ export function createApp(
       draining = true
       for (const ws of sockets.clients) ws.terminate()
       sockets.close()
-      server.closeAllConnections()
-      server.close()
       await store.close()
+      server.close()
+      server.closeAllConnections()
     },
   }
 }

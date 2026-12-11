@@ -34,3 +34,35 @@ test('last automatic pass remains visible on reconnect after a restart',async t=
   assert.equal(restored.state.turn,2)
   restored.ws.close()
 })
+
+test('health stays available with 503 while SIGTERM drains a pending commit', async t=>{
+  const app=await runtime(t)
+  const {Client}=await import('pg')
+  const db=new Client({connectionString:app.databaseUrl})
+  await db.connect()
+  try{
+    const game=await (await app.call('/test/tables',{seats:Array(4).fill('open'),firstLeader:0})).json()
+    await app.call('/test/tables/'+game.tableId+'/start',{})
+    const leader=await app.peer(game.seatTokens[0])
+    await db.query('BEGIN')
+    await db.query('SELECT id FROM games WHERE id=$1 FOR UPDATE',[game.tableId])
+    leader.send({type:'play',cards:[leader.state.hand[0]]})
+    const delay=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms))
+    // Wait until the accepted command is blocked on our row lock.
+    for(let i=0;i<100;i++){
+      const {rowCount}=await db.query("SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE 'INSERT INTO games%'")
+      if(rowCount)break
+      await db.query('SELECT pg_stat_clear_snapshot()')
+      await delay(10)
+    }
+    const stopped=app.stop()
+    await delay(450)
+    assert.equal((await app.call('/health')).status,503)
+    await db.query('COMMIT')
+    await stopped
+    await app.start()
+    const restored=await app.peer(game.seatTokens[0])
+    assert.equal(restored.state.hand.length,26)
+    restored.ws.close()
+  }finally{await db.end()}
+})

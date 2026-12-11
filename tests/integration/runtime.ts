@@ -54,5 +54,5 @@ export async function runtime(t: {after:(cleanup:()=>Promise<void>)=>void}, env:
     const state = await Promise.race([next(), once(ws,'close').then(()=>{throw Error('Seat closed before state')})])
     return {ws,state,next,send:(move:unknown)=>ws.send(JSON.stringify(move))}
   }
-  return {base,start,stop,call,peer}
+  return {base,databaseUrl:url.href,start,stop,call,peer}
 }
