@@ -52,3 +52,26 @@ test('Chinese type is available on systems without CJK fonts',async({page})=>{
  const count=await page.evaluate(async()=>(await document.fonts.load('16px "Table Chinese"','掼蛋')).length)
  expect(count).toBeGreaterThan(0)
 })
+test('leader hears the clock again and short-clock warnings remain visible to both seats',async({page,context,request})=>{
+ const a=await (await request.post('/test/tables',{data:{seats:Array(4).fill('open'),firstLeader:0,clockSeconds:.6}})).json()
+ const viewer=await context.newPage()
+ await page.addInitScript(()=>{
+   const original=AudioContext.prototype.createOscillator
+   ;(window as any).beeps=0
+   AudioContext.prototype.createOscillator=function(){(window as any).beeps++;return original.call(this)}
+ })
+ const url=(s:number)=>'/play/'+a.tableId+'?token='+a.seatTokens[s]
+ await Promise.all([page.goto(url(0)),viewer.goto(url(1))])
+ await page.getByRole('region',{name:'your hand'}).click()
+ await request.post('/test/tables/'+a.tableId+'/start')
+ await expect(viewer.getByRole('alert')).toContainText('waiting for previous opponent')
+ await expect(page.getByRole('timer')).toHaveText('0')
+ await expect.poll(()=>page.evaluate(()=>(window as any).beeps)).toBeGreaterThanOrEqual(2)
+ await page.reload();await expect(page.getByRole('timer')).toHaveText('0')
+ await page.getByRole('button',{name:'Hint',exact:true}).click()
+ await page.getByRole('button',{name:'Play',exact:true}).click()
+ const alert=page.getByRole('alert')
+ await expect(alert).toContainText('next opponent passed')
+ await expect(alert).toContainText('partner passed')
+ await expect(alert).toContainText('next opponent passed',{timeout:250})
+})
