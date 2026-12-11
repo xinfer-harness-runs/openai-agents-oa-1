@@ -75,3 +75,39 @@ test('leader hears the clock again and short-clock warnings remain visible to bo
  await expect(alert).toContainText('partner passed')
  await expect(alert).toContainText('next opponent passed',{timeout:250})
 })
+test('ten-card bomb stays readable on phone and desktop, with fixed seat and control bounds',async({page,request})=>{
+ const {deck}=await import('../../src/rules/cards.ts')
+ const full=deck(),bomb=full.filter(c=>c.startsWith('10')||c==='2H')
+ const rest=full.filter(c=>!bomb.includes(c))
+ const first=[...bomb,...rest.splice(0,17)]
+ const cards=Array.from({length:108},(_,i)=>i%4===0?first[i/4]:rest.shift()!)
+ const a=await (await request.post('/test/tables',{data:{seats:Array(4).fill('open'),firstLeader:0,deck:cards}})).json()
+ await request.post('/test/tables/'+a.tableId+'/start')
+ await page.goto('/play/'+a.tableId+'?token='+a.seatTokens[3])
+ const next=page.getByRole('region',{name:'next opponent'})
+ const geometry=async()=>Promise.all(['partner','you','next opponent','previous opponent','your hand'].map(name=>page.getByRole('region',{name,exact:true}).boundingBox()).concat(['Play','Pass','Hint'].map(name=>page.getByRole('button',{name,exact:true}).boundingBox())))
+ const sizes=[{width:1280,height:720},{width:390,height:844}]
+ const before=[]
+ for(const size of sizes){await page.setViewportSize(size);before.push(await geometry())}
+ await page.evaluate(async({token,bomb})=>{
+   const ws=new WebSocket('ws://'+location.host+'/ws?token='+token)
+   await new Promise<void>((resolve,reject)=>{let sent=false;ws.onmessage=e=>{
+     if(!sent){sent=true;ws.send(JSON.stringify({type:'play',cards:bomb}));return}
+     ws.close();JSON.parse(e.data).type==='error'?reject(Error(e.data)):resolve()
+   }})
+ },{token:a.seatTokens[0],bomb})
+ await expect(next.getByRole('img')).toHaveCount(10)
+ for(const [i,size] of sizes.entries()){
+   await page.setViewportSize(size);expect(await geometry()).toEqual(before[i])
+   expect(await next.getByRole('img').evaluateAll(faces=>faces.every(face=>{
+     const box=face.getBoundingClientRect(),range=document.createRange()
+     return Array.from(face.querySelectorAll('b,.face > span')).every(span=>{
+       range.selectNodeContents(span);const ink=range.getBoundingClientRect()
+       return ink.left>=box.left-1 && ink.right<=box.right+1 && ink.bottom<=box.bottom+1
+     })
+   }))).toBe(true)
+ }
+ const timer=page.getByRole('timer');await expect.poll(async()=>Number(await timer.innerText())).toBeLessThan(29)
+ const left=Number(await timer.innerText());await page.reload();await expect(timer).toBeVisible()
+ expect(Math.abs(Number(await timer.innerText())-left)).toBeLessThanOrEqual(2)
+})
