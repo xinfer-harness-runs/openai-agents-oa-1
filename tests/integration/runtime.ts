@@ -5,9 +5,9 @@ import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import WebSocket from 'ws'
-import type { TestContext } from 'node:test'
 
-export async function runtime(t: TestContext, env: Record<string,string> = {}) {
+
+export async function runtime(t: {after:(cleanup:()=>Promise<void>)=>void}, env: Record<string,string> = {}) {
   const schema = 'test_'+randomUUID().replaceAll('-','')
   const client=new pg.Client({connectionString:process.env.DATABASE_URL})
   await client.connect()
@@ -54,5 +54,5 @@ export async function runtime(t: TestContext, env: Record<string,string> = {}) {
     const state = await Promise.race([next(), once(ws,'close').then(()=>{throw Error('Seat closed before state')})])
     return {ws,state,next,send:(move:unknown)=>ws.send(JSON.stringify(move))}
   }
-  return {start,stop,call,peer}
+  return {base,start,stop,call,peer}
 }

@@ -72,13 +72,12 @@ export function createApp(
         return json(result.status,result.data)
       }
       if (path === '/api/practice') {
-        const user=db ? await identity(db,req.headers.authorization) : null
+        if(!db)return json(401)
+        const user=await identity(db,req.headers.authorization)
         const table = new Table(
-          { seats: [user?{userId:user.id}:'open', 'bot', 'bot', 'bot'] },
+          { seats: [{userId:user.id}, 'bot', 'bot', 'bot'] },
           false,
-          String(user?.name ?? body.displayName ?? '')
-            .trim()
-            .slice(0, 48),
+          user.name,
         )
         await store.add(table)
         await table.start()
