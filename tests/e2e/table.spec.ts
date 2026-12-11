@@ -1,3 +1,4 @@
+import {enter} from './enter'
 import { test, expect } from './fixture'
 test('home opens a table and About explains both languages', async ({
   page,
@@ -16,7 +17,7 @@ test('home opens a table and About explains both languages', async ({
   await page.goto('/')
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
   await page.getByRole('button', { name: 'English' }).click()
-  await page.getByRole('textbox', { name: 'Display name' }).fill('Robin')
+  await enter(page,'Robin')
   await page
     .getByRole('button', { name: 'Start a table with three bots' })
     .click()

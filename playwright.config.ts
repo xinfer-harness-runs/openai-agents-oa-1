@@ -8,7 +8,7 @@ export default defineConfig({
   use: { baseURL, actionTimeout: 4000, viewport: { width: 1280, height: 720 } },
   webServer: {
     command: 'pnpm exec tsx src/start.ts',
-    env: { PORT: port, TEST_MODE: '1' },
+    env: { PORT: port, TEST_MODE: '1', AI_MODEL: 'fake' },
     url: baseURL + '/health',
     reuseExistingServer: false,
   },

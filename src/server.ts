@@ -44,7 +44,7 @@ export function createApp(
             ? 'app.js'
             : path === '/app.css'
               ? 'app.css'
-              : /^\/(?:about|play\/[^/]+)?$/.test(path)
+              : /^\/(?:about|signin|signup|forgot-password|(?:play|tables)\/[^/]+)?$/.test(path)
                 ? 'index.html'
                 : null
         if (!file) return json(404)

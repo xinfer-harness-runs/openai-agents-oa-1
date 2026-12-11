@@ -1,30 +1,10 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import {HomeActions,AccountPage,PrivateTable} from './account-pages.tsx'
 import { About } from './about.tsx'
 import { WebTable } from './table.tsx'
 import './style.css'
 function Home({ zh }: { zh: boolean }) {
-  const [name, setName] = useState(''),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(false)
-  async function start(e: React.FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    setError(false)
-    try {
-      const r = await fetch('/api/practice', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ displayName: name }),
-      })
-      if (!r.ok) throw Error()
-      const table = await r.json()
-      location.assign('/play/' + table.tableId + '?token=' + table.seatToken)
-    } catch {
-      setError(true)
-      setBusy(false)
-    }
-  }
   return (
     <main className="lobby">
       <div className="hero">
@@ -41,28 +21,7 @@ function Home({ zh }: { zh: boolean }) {
               ? '与对家携手，从2打到A。'
               : 'Team up across the table and play your way from 2 to ace.'}
           </p>
-          <form onSubmit={start}>
-            <label htmlFor="nickname">{zh ? '昵称' : 'Display name'}</label>
-            <input
-              id="nickname"
-              maxLength={48}
-              autoComplete="nickname"
-              value={name}
-              placeholder={zh ? '你的名字' : 'Your name'}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <button className="start" disabled={busy}>
-              {zh ? '和三个机器人开一桌' : 'Start a table with three bots'}{' '}
-              <span aria-hidden="true">↗</span>
-            </button>
-            {error && (
-              <span role="alert">
-                {zh
-                  ? '开桌失败，请重试。'
-                  : 'Could not open the table. Please try again.'}
-              </span>
-            )}
-          </form>
+          <HomeActions zh={zh}/>
         </div>
         <div className="poster" aria-hidden="true">
           <span className="poster-suit ps1">✦</span>
@@ -130,7 +89,7 @@ function App() {
           </button>
         </nav>
       </header>
-      {path === '/about' ? (
+      {['/signup','/signin','/forgot-password'].includes(path)?<AccountPage zh={zh} path={path}/>:path.startsWith('/tables/')?<PrivateTable zh={zh}/>:path === '/about' ? (
         <About zh={zh} />
       ) : path.startsWith('/play/') ? (
         <WebTable zh={zh} />
