@@ -3,16 +3,15 @@ import type WebSocket from 'ws'
 export function heartbeat(
   ws: Pick<WebSocket, 'on' | 'off' | 'ping' | 'terminate'>,
 ) {
-  let lastPong = Date.now()
+  let expiry = setTimeout(() => ws.terminate(), 60000)
   const pong = () => {
-    lastPong = Date.now()
+    clearTimeout(expiry)
+    expiry = setTimeout(() => ws.terminate(), 60000)
   }
   ws.on('pong', pong)
-  const timer = setInterval(() => {
-    if (Date.now() - lastPong >= 60000) ws.terminate()
-    else ws.ping()
-  }, 30000)
+  const timer = setInterval(() => ws.ping(), 30000)
   return () => {
+    clearTimeout(expiry)
     clearInterval(timer)
     ws.off('pong', pong)
   }

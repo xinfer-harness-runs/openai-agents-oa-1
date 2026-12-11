@@ -67,3 +67,45 @@ test('email confirmation and recovery use the widget and translated forms', asyn
     await close!()
   }
 })
+
+test('an open table reconnects after a crash and plays from the recovered hand', async ({
+  page,
+}) => {
+  let close: () => Promise<void>
+  const app = await runtime({
+    after: (f) => {
+      close = f
+    },
+  })
+  try {
+    const table = await (
+      await app.call('/test/tables', {
+        seats: Array(4).fill('open'),
+        firstLeader: 0,
+      })
+    ).json()
+    await app.call('/test/tables/' + table.tableId + '/start', {})
+    await page.goto(
+      app.base + '/play/' + table.tableId + '?token=' + table.seatTokens[0],
+    )
+    const hand = page
+      .getByRole('region', { name: 'your hand' })
+      .getByRole('button')
+    await expect(hand).toHaveCount(27)
+    await page.evaluate(() => {
+      document.body.dataset.stillOpen = 'yes'
+    })
+    await app.stop('SIGKILL')
+    await app.start()
+    await expect(async () => {
+      await page.getByRole('button', { name: 'Hint', exact: true }).click()
+      await page.getByRole('button', { name: 'Play', exact: true }).click()
+      await expect(hand).not.toHaveCount(27, { timeout: 1000 })
+    }).toPass({ timeout: 10000 })
+    expect(await page.locator('body').getAttribute('data-still-open')).toBe(
+      'yes',
+    )
+  } finally {
+    await close!()
+  }
+})
