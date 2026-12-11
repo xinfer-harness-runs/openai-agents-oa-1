@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {reconnectDelay} from '../connections.ts'
+import { reconnectDelay } from '../connections.ts'
 import type { Snapshot, Timeout } from '../table.ts'
 import { hint, readPlay, strength } from '../rules/cards.ts'
 import { tributeChoices, type Move } from '../rules/game.ts'
@@ -124,7 +124,7 @@ function useSeat() {
   const [error, setError] = useState(''),
     socket = useRef<WebSocket | null>(null)
   useEffect(() => {
-    let attempt=0
+    let attempt = 0
     let closed = false,
       retry: ReturnType<typeof setTimeout>,
       repeat: ReturnType<typeof setInterval>,
@@ -163,7 +163,7 @@ function useSeat() {
           setError(msg.code)
           return
         }
-        attempt=0
+        attempt = 0
         const s = msg as Snapshot
         clearInterval(repeat)
         setState(s)
@@ -189,7 +189,8 @@ function useSeat() {
         if (closed) return
         clearInterval(repeat)
         setError(e.code === 1008 ? 'token' : 'disconnected')
-        if (e.code !== 1008) retry = setTimeout(connect, reconnectDelay(attempt++))
+        if (e.code !== 1008)
+          retry = setTimeout(connect, reconnectDelay(attempt++))
       }
     }
     connect()

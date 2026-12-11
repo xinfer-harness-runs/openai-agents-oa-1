@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import {modelPlayer} from './model.ts'
+import { modelPlayer } from './model.ts'
 import { deck, hint, ranks, shuffled, strength } from './rules/cards.ts'
 import { Game, seats, tributeChoices, type Move } from './rules/game.ts'
 export type Options = {
-  seats: ('open' | 'bot' | 'model' | {userId:string})[]
+  seats: ('open' | 'bot' | 'model' | { userId: string })[]
   aiModel?: string
   levels?: string[]
   levelTeam?: number
@@ -23,7 +23,13 @@ export function validOptions(o: Options) {
     o &&
     Array.isArray(o.seats) &&
     o.seats.length === 4 &&
-    o.seats.every((s) => s === 'open' || s === 'bot' || s === 'model' || (s && typeof s==='object' && typeof s.userId==='string')) &&
+    o.seats.every(
+      (s) =>
+        s === 'open' ||
+        s === 'bot' ||
+        s === 'model' ||
+        (s && typeof s === 'object' && typeof s.userId === 'string'),
+    ) &&
     (!o.levels ||
       (Array.isArray(o.levels) &&
         o.levels.length === 2 &&
@@ -93,45 +99,66 @@ export class Table {
     private manual: boolean,
     private displayName = '',
   ) {
-    this.tokens = options.seats.map((s) => (s === 'open' || typeof s==='object' ? randomUUID() : null))
+    this.tokens = options.seats.map((s) =>
+      s === 'open' || typeof s === 'object' ? randomUUID() : null,
+    )
     this.game = new Game(options.levels, options.levelTeam)
     this.nextDeck = options.deck
   }
   private tail: Promise<unknown> = Promise.resolve()
   closed = false
   constructorState() {
-    return { id: this.id, matchId: this.matchId, tokens: this.tokens, options: this.options,
-      manual: this.manual, displayName: this.displayName, game: this.game, timeout: this.timeout,
-      exchangeEnded: this.exchangeEnded, nextDeck: this.nextDeck }
+    return {
+      id: this.id,
+      matchId: this.matchId,
+      tokens: this.tokens,
+      options: this.options,
+      manual: this.manual,
+      displayName: this.displayName,
+      game: this.game,
+      timeout: this.timeout,
+      exchangeEnded: this.exchangeEnded,
+      nextDeck: this.nextDeck,
+    }
   }
   save: () => Promise<void> = async () => {}
   static restore(state: ReturnType<Table['constructorState']>) {
-    const t = new Table(state.options,state.manual,state.displayName)
-    Object.assign(t, { id: state.id, matchId: state.matchId, tokens: state.tokens,
-      nextDeck: state.nextDeck, exchangeEnded: state.exchangeEnded, timeout: state.timeout?.action === 'wait' ? null : state.timeout })
-    Object.assign(t.game,state.game)
+    const t = new Table(state.options, state.manual, state.displayName)
+    Object.assign(t, {
+      id: state.id,
+      matchId: state.matchId,
+      tokens: state.tokens,
+      nextDeck: state.nextDeck,
+      exchangeEnded: state.exchangeEnded,
+      timeout: state.timeout?.action === 'wait' ? null : state.timeout,
+    })
+    Object.assign(t.game, state.game)
     return t
   }
-  resume() { this.update() }
+  resume() {
+    this.update()
+  }
   run<T>(operation: () => Promise<T>) {
     const result = this.tail.then(operation)
     this.tail = result.catch(() => {})
     return result
   }
-  drained() { return this.tail }
+  drained() {
+    return this.tail
+  }
   async start() {
     return this.run(async () => {
-    if (this.closed) return
+      if (this.closed) return
 
-    this.game.start(
-      this.nextDeck ?? shuffled(),
-      this.options.firstLeader ?? Math.floor(Math.random() * 4),
-    )
-    this.nextDeck = undefined
-    this.timeout = null
-    this.exchangeEnded = this.game.tribute?.refused ? Date.now() : null
-    await this.save()
-    this.update()
+      this.game.start(
+        this.nextDeck ?? shuffled(),
+        this.options.firstLeader ?? Math.floor(Math.random() * 4),
+      )
+      this.nextDeck = undefined
+      this.timeout = null
+      this.exchangeEnded = this.game.tribute?.refused ? Date.now() : null
+      await this.save()
+      this.update()
     })
   }
   snapshot(seat: number) {
@@ -172,10 +199,14 @@ export class Table {
     return () => this.listeners[seat].delete(send)
   }
   receive(seat: number, raw: string) {
-    return this.run(() => this.apply(seat,raw))
+    return this.run(() => this.apply(seat, raw))
   }
-  private async apply(seat: number, raw: string, timeout: Timeout | null = null) {
-    if (this.closed) return 'notYourTurn' 
+  private async apply(
+    seat: number,
+    raw: string,
+    timeout: Timeout | null = null,
+  ) {
+    if (this.closed) return 'notYourTurn'
     const move = parseMove(raw)
     if (!move) return 'badMessage'
     const phase = this.game.phase
@@ -205,9 +236,14 @@ export class Table {
   private async expire(seat: number) {
     const s = this.snapshot(seat)
     if (s.phase === 'play' && !s.trick.top) {
-      if(this.options.seats[seat]==='model'){
-        const lowest=[...s.hand].sort((a,b)=>strength(a,s.handLevel!)-strength(b,s.handLevel!))[0]
-        await this.apply(seat,JSON.stringify({type:'play',cards:[lowest]}))
+      if (this.options.seats[seat] === 'model') {
+        const lowest = [...s.hand].sort(
+          (a, b) => strength(a, s.handLevel!) - strength(b, s.handLevel!),
+        )[0]
+        await this.apply(
+          seat,
+          JSON.stringify({ type: 'play', cards: [lowest] }),
+        )
         return
       }
       this.timeout = { seat, action: 'wait' }
@@ -230,34 +266,49 @@ export class Table {
     for (const seat of this.game.pending) {
       if (this.clocks.has(seat)) continue
       const ms = (this.options.clockSeconds ?? 30) * 1000
-      const guarded = (action: () => Promise<unknown>) => this.run(async () => {
-        if (!this.closed && this.clocks.get(seat)?.timer === timer) await action()
-      })
-      const timer: NodeJS.Timeout = setTimeout(() => guarded(() => this.expire(seat)), ms)
+      const guarded = (action: () => Promise<unknown>) =>
+        this.run(async () => {
+          if (!this.closed && this.clocks.get(seat)?.timer === timer)
+            await action()
+        })
+      const timer: NodeJS.Timeout = setTimeout(
+        () => guarded(() => this.expire(seat)),
+        ms,
+      )
       this.clocks.set(seat, {
         deadline: Date.now() + ms,
         timer,
       })
       if (this.options.seats[seat] === 'model') {
-        const request = modelPlayer(this.options.aiModel ?? process.env.AI_MODEL ?? '')
+        const request = modelPlayer(
+          this.options.aiModel ?? process.env.AI_MODEL ?? '',
+        )
         const act = async () => {
-          const state=this.snapshot(seat)
-          const remaining=Math.max(1,state.deadline!-Date.now())
-          const raw=await request(state,AbortSignal.timeout(remaining)).catch(()=>'')
-          await guarded(async ()=>{
-            if(Date.now()>=state.deadline! || await this.apply(seat,raw)) await this.expire(seat)
+          const state = this.snapshot(seat)
+          const remaining = Math.max(1, state.deadline! - Date.now())
+          const raw = await request(
+            state,
+            AbortSignal.timeout(remaining),
+          ).catch(() => '')
+          await guarded(async () => {
+            if (Date.now() >= state.deadline! || (await this.apply(seat, raw)))
+              await this.expire(seat)
           })
         }
-        this.botTimers.set(seat,setTimeout(act,this.options.botDelayMs ?? 800))
+        this.botTimers.set(
+          seat,
+          setTimeout(act, this.options.botDelayMs ?? 800),
+        )
       }
       if (this.options.seats[seat] === 'bot') {
         this.botTimers.set(
           seat,
           setTimeout(
-            () => guarded(async () => {
-              const move = suggest(this.snapshot(seat))
-              await this.apply(seat, JSON.stringify(move))
-            }),
+            () =>
+              guarded(async () => {
+                const move = suggest(this.snapshot(seat))
+                await this.apply(seat, JSON.stringify(move))
+              }),
             Math.min(this.options.botDelayMs ?? 800, ms / 2),
           ),
         )

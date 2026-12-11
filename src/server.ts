@@ -1,7 +1,14 @@
-import {heartbeat,sendSeat} from './connections.ts'
-import {lobbyRoute} from './lobby.ts'
+import { heartbeat, sendSeat } from './connections.ts'
+import { lobbyRoute } from './lobby.ts'
 import { Database } from './db.ts'
-import {accountRoute,identity,emailEnabled,emails,siteKey,HttpError} from './accounts.ts'
+import {
+  accountRoute,
+  identity,
+  emailEnabled,
+  emails,
+  siteKey,
+  HttpError,
+} from './accounts.ts'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { WebSocketServer } from 'ws'
@@ -25,19 +32,37 @@ export function createApp(
     }
     const path = new URL(req.url ?? '/', 'http://localhost').pathname
     try {
-      if (draining) return json(503,{ok:false})
+      if (draining) return json(503, { ok: false })
       if (path.startsWith('/test/') && !testMode) return json(404)
       if (req.method === 'GET') {
-        if(path==='/api/config') return json(200,{email:emailEnabled(),siteKey:siteKey()})
-        if(path==='/test/emails' && process.env.EMAIL_PROVIDER==='test') return json(200,emails(new URL(req.url!,'http://localhost').searchParams.get('to')??''))
-        if(db && path.startsWith('/api/users/')) {
-          await identity(db,req.headers.authorization)
-          const {rows}=await db.pool.query('SELECT id AS "userId",name AS "displayName",rating FROM accounts WHERE id=$1',[path.split('/').pop()])
-          return json(rows.length?200:404,rows[0])
+        if (path === '/api/config')
+          return json(200, { email: emailEnabled(), siteKey: siteKey() })
+        if (path === '/test/emails' && process.env.EMAIL_PROVIDER === 'test')
+          return json(
+            200,
+            emails(
+              new URL(req.url!, 'http://localhost').searchParams.get('to') ??
+                '',
+            ),
+          )
+        if (db && path.startsWith('/api/users/')) {
+          await identity(db, req.headers.authorization)
+          const { rows } = await db.pool.query(
+            'SELECT id AS "userId",name AS "displayName",rating FROM accounts WHERE id=$1',
+            [path.split('/').pop()],
+          )
+          return json(rows.length ? 200 : 404, rows[0])
         }
-        if(db && path.startsWith('/api/')){
-          const result=await lobbyRoute(db,'GET',path,{},await identity(db,req.headers.authorization),'')
-          return json(result.status,result.data)
+        if (db && path.startsWith('/api/')) {
+          const result = await lobbyRoute(
+            db,
+            'GET',
+            path,
+            {},
+            await identity(db, req.headers.authorization),
+            '',
+          )
+          return json(result.status, result.data)
         }
         if (path === '/health') return json(200, { ok: true })
         const file =
@@ -45,7 +70,9 @@ export function createApp(
             ? 'app.js'
             : path === '/app.css'
               ? 'app.css'
-              : /^\/(?:about|signin|signup|forgot-password|(?:play|tables)\/[^/]+)?$/.test(path)
+              : /^\/(?:about|signin|signup|forgot-password|(?:play|tables)\/[^/]+)?$/.test(
+                    path,
+                  )
                 ? 'index.html'
                 : null
         if (!file) return json(404)
@@ -67,15 +94,24 @@ export function createApp(
         if (text.length > 16384) return json(413)
       }
       const body = JSON.parse(text || '{}')
-      if(db && ['/api/signup','/api/signin','/api/signup/confirm','/api/password/forgot','/api/password/reset'].includes(path)){
-        const result=await accountRoute(db,path,body)
-        return json(result.status,result.data)
+      if (
+        db &&
+        [
+          '/api/signup',
+          '/api/signin',
+          '/api/signup/confirm',
+          '/api/password/forgot',
+          '/api/password/reset',
+        ].includes(path)
+      ) {
+        const result = await accountRoute(db, path, body)
+        return json(result.status, result.data)
       }
       if (path === '/api/practice') {
-        if(!db)return json(401)
-        const user=await identity(db,req.headers.authorization)
+        if (!db) return json(401)
+        const user = await identity(db, req.headers.authorization)
         const table = new Table(
-          { seats: [{userId:user.id}, 'bot', 'bot', 'bot'] },
+          { seats: [{ userId: user.id }, 'bot', 'bot', 'bot'] },
           false,
           user.name,
         )
@@ -83,14 +119,33 @@ export function createApp(
         await table.start()
         return json(201, { tableId: table.id, seatToken: table.tokens[0] })
       }
-      if(db && path.startsWith('/api/')){
-        const result=await lobbyRoute(db,'POST',path,body,await identity(db,req.headers.authorization),'http://'+req.headers.host)
-        return json(result.status,result.data)
+      if (db && path.startsWith('/api/')) {
+        const result = await lobbyRoute(
+          db,
+          'POST',
+          path,
+          body,
+          await identity(db, req.headers.authorization),
+          'http://' + req.headers.host,
+        )
+        return json(result.status, result.data)
       }
       if (path === '/test/tables') {
         if (!validOptions(body)) return json(400)
-        const ids=body.seats.filter((s:unknown)=>typeof s==='object').map((s:{userId:string})=>s.userId)
-        if(ids.length && (!db || (await db.pool.query('SELECT id FROM accounts WHERE id=ANY($1) AND confirmed',[ids])).rowCount!==ids.length))return json(400)
+        const ids = body.seats
+          .filter((s: unknown) => typeof s === 'object')
+          .map((s: { userId: string }) => s.userId)
+        if (
+          ids.length &&
+          (!db ||
+            (
+              await db.pool.query(
+                'SELECT id FROM accounts WHERE id=ANY($1) AND confirmed',
+                [ids],
+              )
+            ).rowCount !== ids.length)
+        )
+          return json(400)
         const table = new Table(body, true)
         await store.add(table)
         return json(201, {
@@ -104,7 +159,10 @@ export function createApp(
       if (!route || !table) return json(404)
       if (route[2] === 'deck') {
         if (!validDeck(body.deck)) return json(400)
-        await table.run(async () => { table.nextDeck = body.deck; await table.save() })
+        await table.run(async () => {
+          table.nextDeck = body.deck
+          await table.save()
+        })
       } else {
         if (!['waiting', 'handOver'].includes(table.game.phase))
           return json(409)
@@ -112,7 +170,13 @@ export function createApp(
       }
       json(200)
     } catch (error) {
-      json(error instanceof HttpError ? error.status : error instanceof SyntaxError ? 400 : 500)
+      json(
+        error instanceof HttpError
+          ? error.status
+          : error instanceof SyntaxError
+            ? 400
+            : 500,
+      )
     }
   })
   const sockets = new WebSocketServer({
@@ -126,22 +190,28 @@ export function createApp(
     )
     const seat = token && store.seat(token)
     if (!seat) return ws.close(1008, 'Unknown seat')
-    if(draining)return ws.close(1012,'Restarting')
-    const stop=heartbeat(ws)
-    let off: (()=>void)|undefined
-    void seat.table.run(async ()=>{
-      if(ws.readyState===1)off=seat.table.subscribe(seat.seat,state=>sendSeat(ws,state))
+    if (draining) return ws.close(1012, 'Restarting')
+    const stop = heartbeat(ws)
+    let off: (() => void) | undefined
+    void seat.table.run(async () => {
+      if (ws.readyState === 1)
+        off = seat.table.subscribe(seat.seat, (state) => sendSeat(ws, state))
     })
-    ws.on('close',()=>{stop();off?.()})
-    ws.on('error',()=>ws.terminate())
+    ws.on('close', () => {
+      stop()
+      off?.()
+    })
+    ws.on('error', () => ws.terminate())
     ws.on('message', async (data) => {
       const code = await seat.table.receive(seat.seat, data.toString())
-      if (code) sendSeat(ws,{ type: 'error', code, message: code })
+      if (code) sendSeat(ws, { type: 'error', code, message: code })
     })
   })
   return {
     server,
-    drain() { draining = true },
+    drain() {
+      draining = true
+    },
     async close() {
       draining = true
       for (const ws of sockets.clients) ws.terminate()

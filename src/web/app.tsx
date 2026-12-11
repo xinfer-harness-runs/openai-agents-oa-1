@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import {HomeActions,AccountPage,PrivateTable} from './account-pages.tsx'
+import { HomeActions, AccountPage, PrivateTable } from './account-pages.tsx'
 import { About } from './about.tsx'
 import { WebTable } from './table.tsx'
 import './style.css'
@@ -21,7 +21,7 @@ function Home({ zh }: { zh: boolean }) {
               ? '与对家携手，从2打到A。'
               : 'Team up across the table and play your way from 2 to ace.'}
           </p>
-          <HomeActions zh={zh}/>
+          <HomeActions zh={zh} />
         </div>
         <div className="poster" aria-hidden="true">
           <span className="poster-suit ps1">✦</span>
@@ -89,7 +89,11 @@ function App() {
           </button>
         </nav>
       </header>
-      {['/signup','/signin','/forgot-password'].includes(path)?<AccountPage zh={zh} path={path}/>:path.startsWith('/tables/')?<PrivateTable zh={zh}/>:path === '/about' ? (
+      {['/signup', '/signin', '/forgot-password'].includes(path) ? (
+        <AccountPage zh={zh} path={path} />
+      ) : path.startsWith('/tables/') ? (
+        <PrivateTable zh={zh} />
+      ) : path === '/about' ? (
         <About zh={zh} />
       ) : path.startsWith('/play/') ? (
         <WebTable zh={zh} />

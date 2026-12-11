@@ -1,5 +1,5 @@
-import {runtime} from './runtime.ts'
-import {randomUUID} from 'node:crypto'
+import { runtime } from './runtime.ts'
+import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
@@ -142,14 +142,18 @@ test(
   },
 )
 test('public table starts with three bots and test paths require test mode', async (t) => {
-  const {base,call,peer}=await runtime(t,{TEST_MODE:'0'})
-  assert.equal((await call('/test/tables',{})).status,404)
-  const credentials={email:randomUUID()+'@test.org',password:'practice-test',displayName:'Lin'}
-  await call('/api/signup',credentials)
-  const {token}=await (await call('/api/signin',credentials)).json()
-  const a=await (await call('/api/practice',{},token)).json()
-  const p=await peer(a.seatToken)
-  const s=p.state
+  const { base, call, peer } = await runtime(t, { TEST_MODE: '0' })
+  assert.equal((await call('/test/tables', {})).status, 404)
+  const credentials = {
+    email: randomUUID() + '@test.org',
+    password: 'practice-test',
+    displayName: 'Lin',
+  }
+  await call('/api/signup', credentials)
+  const { token } = await (await call('/api/signin', credentials)).json()
+  const a = await (await call('/api/practice', {}, token)).json()
+  const p = await peer(a.seatToken)
+  const s = p.state
   p.ws.close()
   assert.equal(s.names[0], 'Lin')
   assert.equal(s.phase, 'play')
@@ -157,7 +161,7 @@ test('public table starts with three bots and test paths require test mode', asy
   assert.equal((await fetch(base + '/missing')).status, 404)
 })
 
-test('a server with an isolated rules store also refuses guest creation',async t=>{
-  const {post}=await server(t)
-  assert.equal((await post('/api/practice',{})).status,401)
+test('a server with an isolated rules store also refuses guest creation', async (t) => {
+  const { post } = await server(t)
+  assert.equal((await post('/api/practice', {})).status, 401)
 })

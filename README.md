@@ -8,8 +8,16 @@ People and AI players play Guandan (掼蛋) online, four to a table, in two team
 - `docs/phases.md`: a suggested route through the work.
 - `docs/decisions.md`: the decisions made while building, and why.
 
-To run it: `pnpm install`, `pnpm build`, then `PORT=3000 pnpm start`. To test it: `pnpm test:all`.
+Use Node 22 or later and a PostgreSQL 16 database. Set `DATABASE_URL` to a database the server can create tables in. Then run:
 
-Use Node 22 or later. Open `http://localhost:3000`, enter a display name, and start a table. The language button switches between English and Chinese during play. Tables live in memory for the lifetime of the server process.
+```sh
+pnpm install
+pnpm build
+PORT=3000 pnpm start
+```
 
-Before the first browser test, install Chromium with `pnpm exec playwright install chromium` (on a minimal Linux image, use `pnpm exec playwright install --with-deps chromium`). `pnpm test:all` builds the app, runs unit, protocol and browser tests, and checks the 80% line-coverage threshold in `coverage/coverage-summary.json`. For deterministic deals and the other test endpoints, start the server with `TEST_MODE=1`.
+Open `http://localhost:3000`, sign up, then sign in. Start a practice table or invite people to a private table and fill empty seats with bots or AI players. The language button switches the interface between English and Chinese. An outside client can connect to `/ws?token=<seatToken>` with the seat token returned by creation or joining. The message format is in [the seat protocol](docs/spec.md#42-the-seat-protocol).
+
+Set `AI_MODEL` and `ANTHROPIC_API_KEY` for model seats, or use `AI_MODEL=fake` to exercise them locally. Set `EMAIL_PROVIDER=smtp`, `SMTP_URL` and `EMAIL_FROM` to send confirmation, reset and invitation emails. The optional human check uses `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` together.
+
+To run the suite, point `DATABASE_URL` at a test database, install Chromium with `pnpm exec playwright install chromium`, and run `pnpm test:all`. Integration tests start real server processes with isolated PostgreSQL schemas. Browser tests exercise the bilingual interface and the mixed-player table. The coverage gate reads `coverage/coverage-summary.json`. Set `TEST_MODE=1` to enable the documented test setup endpoints.
