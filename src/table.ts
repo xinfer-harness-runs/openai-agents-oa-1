@@ -108,7 +108,7 @@ export class Table {
   static restore(state: ReturnType<Table['constructorState']>) {
     const t = new Table(state.options,state.manual,state.displayName)
     Object.assign(t, { id: state.id, matchId: state.matchId, tokens: state.tokens,
-      nextDeck: state.nextDeck, exchangeEnded: state.exchangeEnded })
+      nextDeck: state.nextDeck, exchangeEnded: state.exchangeEnded, timeout: state.timeout?.action === 'wait' ? null : state.timeout })
     Object.assign(t.game,state.game)
     return t
   }
